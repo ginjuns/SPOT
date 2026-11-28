@@ -16,7 +16,7 @@ from datetime import date, timedelta
 import httpx
 
 # 이름 → 공공데이터포털 파일 자료 번호
-DATASETS = {"private_welfare": "15116392", "scholarship": "15028252"}
+DATASETS = {"private_welfare": "15116392", "scholarship": "15028252", "scholarship_high": "15116988"}
 PORTAL = "https://www.data.go.kr"
 BOM = "﻿"
 
@@ -86,6 +86,11 @@ def text(value):
         return None
     # 장학금 자료는 항목을 줄바꿈 없이 "○"로만 이어 붙여 둔다 ("대상 1명 1000만원○ 최우수상 2명 …") → 항목마다 줄을 나눈다
     return re.sub(r"\s*○\s*", "\n○ ", value).strip()
+
+
+def first_line(value):
+    """글의 첫 줄에서 앞의 "○" 같은 기호를 뗀 것 ("○ 80만원" 다음 줄 … → "80만원")."""
+    return (value or "").splitlines()[0].lstrip("○◯-·※ ").strip() if value else None
 
 
 def make_id(prefix, *parts):
@@ -167,13 +172,18 @@ def welfare_rows(records, resolver, collected_at, today=None):
 
 
 SCHOLARSHIP_WORDS = {
-    "성적우수": "성적 좋은 대학생 장학금", "소득구분": "형편이 어려운 대학생 학비", "지역연고": "우리 지역 대학생 장학금",
-    "특기자": "특기 있는 학생 장학금", "장애인": "장애 대학생 장학금",
+    "성적우수": "성적 좋은 {who} 장학금", "소득구분": "형편이 어려운 {who} 학비", "지역연고": "우리 지역 {who} 장학금",
+    "특기자": "특기 있는 학생 장학금", "장애인": "장애 {who} 장학금",
 }
 
 
-def scholarship_rows(records, resolver, collected_at, gov_names=(), today=None):
-    """장학금. 같은 장학금이 여러 해 올라와 있으면 가장 최근 모집만 남기고, 끝난 지 오래된 모집은 뺀다."""
+def scholarship_rows(records, resolver, collected_at, gov_names=(), today=None, high=False):
+    """장학금. 같은 장학금이 여러 해 올라와 있으면 가장 최근 모집만 남기고, 끝난 지 오래된 모집은 뺀다.
+
+    high=True 는 고등학생 장학금 파일(scholarship_high). 칸 이름이 조금 다르고("학교구분", "홈페이지주소"),
+    ID는 대학생 장학금과 겹치지 않게 SCHH 로 시작한다 (같은 장학회가 이름이 같은 장학금을 둘 다 낸다).
+    """
+    prefix, student = ("SCHH", "고등학생") if high else ("SCH", "대학생")
     today = today or date.today()
     oldest = (today - timedelta(days=SCHOLARSHIP_RECENT_DAYS)).isoformat()
     gov = {normal_name(n) for n in gov_names}
@@ -188,7 +198,7 @@ def scholarship_rows(records, resolver, collected_at, gov_names=(), today=None):
         end = (r.get("모집종료일") or "").strip()
         if not end or end < oldest:
             continue
-        key = make_id("SCH", agency, name)
+        key = make_id(prefix, agency, name)
         if key not in latest or end > (latest[key].get("모집종료일") or ""):
             latest[key] = r
 
@@ -199,8 +209,10 @@ def scholarship_rows(records, resolver, collected_at, gov_names=(), today=None):
         start, end = (r.get("모집시작일") or "").strip(), (r.get("모집종료일") or "").strip()
         kind = (r.get("학자금유형구분") or "").strip()
         place = text(r.get("지역거주여부 상세내용"))
+        # "1학년2학년3학년제한없음"처럼 제한이 없다는 값은 적지 않는다
         who = [f"{label}: {text(r.get(col))}" for col, label in (
-            ("대학구분", "학교"), ("학년구분", "학년"), ("학과구분", "학과")) if text(r.get(col))]
+            ("대학구분", "학교"), ("학교구분", "학교"), ("학년구분", "학년"), ("학과구분", "학과"))
+            if text(r.get(col)) and "제한없음" not in r.get(col)]
         target = "\n".join(t for t in [
             text(r.get("특정자격 상세내용")), f"사는 곳: {place}" if place else None, *who] if t) or None
         criteria = "\n".join(f"{label}: {v}" for label, v in (
@@ -224,18 +236,22 @@ def scholarship_rows(records, resolver, collected_at, gov_names=(), today=None):
             region = resolver.resolve(place, None) if place else "UNKNOWN"
         row = base_row(
             id=key, name=name, agency=agency, source=source, category="보육·교육",
-            summary=None, target=target, criteria=criteria, content=text(r.get("지원내역 상세내용")),
+            # 이름만으로는 누구 장학금인지 모르는 것이 많아서("장학생") 카드 한 줄 요약 앞에 적는다
+            summary=" · ".join(t for t in (f"{student} 장학금", first_line(text(r.get("지원내역 상세내용")))) if t),
+            target=target, criteria=criteria, content=text(r.get("지원내역 상세내용")),
             how_to_apply=how, apply_place=agency, apply_period=period,
-            documents=text(r.get("제출서류 상세내용")), url=first_url(r.get("홈페이지 주소")),
+            documents=text(r.get("제출서류 상세내용")), url=first_url(r.get("홈페이지 주소") or r.get("홈페이지주소")),
             region_code=region, has_income_rule=bool(text(r.get("소득기준 상세내용"))), collected_at=collected_at,
         )
         graduate = "대학원" in (r.get("대학구분") or "")
-        words = ["대학생 장학금", "대학 등록금 도움", "학비 지원"]
+        if high:
+            words, ages = ["고등학생 장학금", "고등학교 학비 도움", "아이 학비 지원"], ["child"]
+        else:
+            words, ages = ["대학생 장학금", "대학 등록금 도움", "학비 지원"], ["youth", "middle"] if graduate else ["youth"]
         if kind in SCHOLARSHIP_WORDS:
-            words.append(SCHOLARSHIP_WORDS[kind])
+            words.append(SCHOLARSHIP_WORDS[kind].format(who=student))
         if "생활비" in (row["content"] or ""):
-            words.append("대학생 생활비")
-        row["_rule_tags"] = (["youth", "middle"] if graduate else ["youth"],
-                             ["disabled"] if kind == "장애인" else [], " ".join(words))
+            words.append(f"{student} 생활비")
+        row["_rule_tags"] = (ages, ["disabled"] if kind == "장애인" else [], " ".join(words))
         rows.append(row)
     return rows

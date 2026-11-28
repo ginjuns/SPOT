@@ -431,7 +431,8 @@ def build_private_rows(resolver, gov_rows):
         if name == "private_welfare":
             got = private_data.welfare_rows(records, resolver, collected_at)
         else:
-            got = private_data.scholarship_rows(records, resolver, collected_at, [r["name"] for r in gov_rows])
+            got = private_data.scholarship_rows(records, resolver, collected_at, [r["name"] for r in gov_rows],
+                                                high=name == "scholarship_high")
         print(f"  {name}: 파일 {len(records)}건 중 {len(got)}건 넣음")
         out += got
     return out

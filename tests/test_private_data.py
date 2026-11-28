@@ -81,6 +81,18 @@ def test_scholarship_rows():
     assert local["region_code"] not in (None, "UNKNOWN") and len(local["region_code"]) == 5
 
 
+def test_high_school_scholarship():
+    record = scholarship(학교구분="일반고", 학년구분="1학년2학년3학년제한없음", 홈페이지주소="www.lottescholarship.or.kr")
+    del record["대학구분"], record["홈페이지 주소"]
+    [high] = private_data.scholarship_rows([record], resolver(), "x", today=TODAY, high=True)
+    [uni] = private_data.scholarship_rows([scholarship()], resolver(), "x", today=TODAY)
+    assert high["id"].startswith("SCHH") and high["id"] != uni["id"]   # 대학생 장학금과 ID가 겹치지 않는다
+    assert high["url"] == "https://www.lottescholarship.or.kr"
+    assert "학교: 일반고" in high["target"] and "학년" not in high["target"]   # 제한없음은 적지 않는다
+    assert high["summary"] == "고등학생 장학금 · 등록금 전액" and uni["summary"].startswith("대학생 장학금")
+    assert high["_rule_tags"][0] == ["child"] and "성적 좋은 고등학생 장학금" in high["_rule_tags"][2]
+
+
 def test_scholarship_with_unknown_place_is_not_national():
     [row] = private_data.scholarship_rows(
         [scholarship(운영기관명="금왕장학회", 학자금유형구분="지역연고", 지역거주여부_상세내용="")],
