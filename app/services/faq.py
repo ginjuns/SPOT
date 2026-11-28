@@ -18,6 +18,10 @@ TOPICS = json.loads((config.DATA_DIR / "faq.json").read_text(encoding="utf-8"))
 BY_ID = {t["id"]: t for t in TOPICS}
 NATION_LIMIT = 3   # 전국 정책 몇 건
 LOCAL_LIMIT = 2    # 사는 지역 정책 몇 건
+# 대출 상품(갚아야 하는 돈)을 보여 줄 주제. 다른 주제는 질문에 "대출·빌리" 같은 말이 있을 때만 보여 준다
+# ("월세가 올라 싼 집이 없나요" 질문에 "월세자금보증" 대출이 나왔다, 2026-11-29)
+LOAN_TOPICS = {"student_loan", "jeonse_loan", "home_buying", "small_loan", "debt"}
+LOAN_WORDS = ("대출", "빌리", "빌려", "융자", "대부")
 # 여러 가지를 이어서 묻는 말. 한 주제 낱말만 걸려도 다른 걱정이 같이 있으니 AI가 판단한다
 # ("아들이 취직을 못 해서 걱정이에요 그리고 저도 아파요").
 SEVERAL_THINGS = ["그리고", "게다가", "뿐만 아니라", "그 밖에도", "그밖에도"]
@@ -223,8 +227,11 @@ def policies(topic, conditions, message=""):
     context = " ".join([message or "", topic["title"], topic["search_text"], " ".join(topic["keys"])])
     special = special_rank(params, context)
     order = f"{special}, {name_order(params, len(topic['names']))}"
+    no_loan = ""
+    if topic.get("id") not in LOAN_TOPICS and not any(w in (message or "") for w in LOAN_WORDS):
+        no_loan = " AND source IS DISTINCT FROM '대출 상품'"
     base = (f"SELECT {retriever.CARD_COLUMNS}, target, tag_ages, tag_special, {special} AS special FROM policy "
-            f"WHERE for_person AND {where} AND ({names}) AND embedding <=> %(v)s <= %(max_distance)s")
+            f"WHERE for_person AND {where} AND ({names}){no_loan} AND embedding <=> %(v)s <= %(max_distance)s")
     distance = "embedding <=> %(v)s"
 
     def pick(rows, limit):

@@ -89,8 +89,10 @@
     head.append(el("p", "agency muted", policy.agency || ""));
     if (policy.source) {
       head.append(el("span", "badge badge-private", policy.source));
-      head.append(el("p", "muted", "나라에서 하는 지원이 아니라 " + (policy.agency || "민간 단체") +
-        "에서 하는 지원이에요. 모집 때와 조건은 기관에 꼭 확인해 주세요."));
+      head.append(el("p", "muted", policy.source === "대출 상품"
+        ? "돈을 빌려주는 상품이에요. 나중에 이자와 함께 갚아야 해요. 금리와 조건은 " + (policy.agency || "기관") + "에 꼭 확인해 주세요."
+        : "나라에서 하는 지원이 아니라 " + (policy.agency || "민간 단체") +
+          "에서 하는 지원이에요. 모집 때와 조건은 기관에 꼭 확인해 주세요."));
     }
     if (policy.has_income_rule) {
       head.append(el("span", "badge", "소득 기준 있음"));

@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app import config  # noqa: E402
-from scripts import local_welfare, private_data  # noqa: E402
+from scripts import loan_products, local_welfare, private_data  # noqa: E402
 
 BASE_URL = "https://api.odcloud.kr/api/gov24/v3/"
 OPERATIONS = ["serviceList", "serviceDetail", "supportConditions"]
@@ -104,9 +104,15 @@ def fetch_and_save():
         path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
     except Exception as e:   # 못 받아도 정부24 수집은 이어 간다
         print(f"  지자체복지 받기 실패 ({type(e).__name__}). 지난번 파일이 있으면 그대로 씁니다.")
+    try:   # 서민 대출 상품 (연 1회 갱신이라 한 번에 다 받는다)
+        saved = loan_products.fetch(config.DATA_GO_KR_API_KEY)
+        (RAW_DIR / LOAN_FILE).write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    except Exception as e:
+        print(f"  대출 상품 받기 실패 ({type(e).__name__}). 지난번 파일이 있으면 그대로 씁니다.")
 
 
 LOCAL_WELFARE_FILE = "local_welfare.json"
+LOAN_FILE = "loan_products.json"
 
 
 def load_resolver():
@@ -401,7 +407,19 @@ def build_rows(raw):
             row["age_min"], row["age_max"] = widen_for_other_groups(row["age_min"], row["age_max"], target)
         if row["name"]:
             rows.append(row)
-    return rows + build_local_rows(resolver, rows) + build_private_rows(resolver, rows)
+    return rows + build_local_rows(resolver, rows) + build_private_rows(resolver, rows) + build_loan_rows(resolver, rows)
+
+
+def build_loan_rows(resolver, gov_rows):
+    """서민 대출 상품 (data/raw/loan_products.json, scripts/loan_products.py). 파일이 없으면 건너뛴다."""
+    path = RAW_DIR / LOAN_FILE
+    if not path.exists():
+        print(f"  {path.name} 가 없어서 대출 상품은 넣지 않습니다. --from-raw 없이 실행하면 받아요.")
+        return []
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    got = loan_products.rows(saved["data"], resolver, [r["name"] for r in gov_rows], saved["fetched_at"], age_from_text)
+    print(f"  대출 상품: {len(saved['data'])}개 중 정부24에 없는 것 {len(got)}개 넣음")
+    return got
 
 
 def build_local_rows(resolver, gov_rows):

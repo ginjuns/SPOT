@@ -83,11 +83,20 @@ def build_user_prompt(situation, conditions, candidates):
     limit = config.CANDIDATE_TEXT_LIMIT
     for c in candidates:
         lines.append(
-            f"[{c['id']}] {c['name']}{' (' + c['source'] + ', 정부 지원 아님)' if c.get('source') else ''} / 대상: {_cut_target(c['target'], limit)} / 내용: {_cut(c['content'], limit)}"
+            f"[{c['id']}] {c['name']}{_source_note(c.get('source'))} / 대상: {_cut_target(c['target'], limit)} / 내용: {_cut(c['content'], limit)}"
         )
     lines.append("</후보 정책>")
     return "\n".join(lines)
 
+
+
+def _source_note(source):
+    """정부24 밖의 후보 이름 뒤에 붙이는 말. 대출은 갚아야 하는 돈이라 지원금과 헷갈리지 않게 따로 적는다."""
+    if not source:
+        return ""
+    if source == "대출 상품":
+        return " (대출 상품: 빌려주는 돈이라 갚아야 함)"
+    return f" ({source}, 정부 지원 아님)"
 
 @lru_cache(maxsize=1)
 def _all_policy_names():
