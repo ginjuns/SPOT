@@ -20,7 +20,7 @@ def get_policy(policy_id: str):
     rows = db.query(f"SELECT {DETAIL_COLUMNS} FROM policy WHERE id = %s", (policy_id,))
     if not rows:
         raise HTTPException(404, "정책을 찾지 못했어요. 주소를 다시 확인해 주세요.")
-    return rows[0]
+    return {**rows[0], "closed": retriever.closed(rows[0]["apply_period"])}
 
 
 @router.post("/policy/{policy_id}/view")

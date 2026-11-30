@@ -106,3 +106,13 @@ def test_source_reaches_cards_and_messenger():
                               "apply_period": "상시신청", "collected_at": "2026-11-25", "source": "민간 지원"})
     assert card["source"] == "민간 지원"
     assert "삼성꿈장학재단 · 민간 지원" in messenger.policy_text(1, card)
+
+
+def test_closed_mark_reaches_cards_and_messenger():
+    row = {"id": "SCH1", "name": "장학생", "agency": "롯데장학재단", "summary": None, "content": "100만원",
+           "has_income_rule": False, "url": None, "collected_at": "2026-11-30", "source": "민간 장학금",
+           "apply_period": "지난 모집 2026-03-02 ~ 2026-03-20 (해마다 비슷한 때 모집하는 경우가 많아요. 홈페이지에서 확인해 주세요)"}
+    card = retriever.to_card(row)
+    assert card["closed"] and "이번 모집은 끝났어요" in messenger.policy_text(1, card)
+    assert retriever.closed("이번 모집은 마감됐어요 (해마다 …)")
+    assert not retriever.closed("2026-11-01 ~ 2026-12-31") and not retriever.closed("상시신청") and not retriever.closed(None)

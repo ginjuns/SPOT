@@ -187,6 +187,8 @@ def policy_text(number, policy):
         lines.append(policy["agency"] + (f" · {policy['source']}" if policy.get("source") else ""))
     if policy.get("one_line"):
         lines.append(policy["one_line"])
+    if policy.get("closed"):
+        lines.append("※ 이번 모집은 끝났어요 (보통 해마다 비슷한 때 모집해요)")
     if policy.get("has_income_rule"):
         lines.append("※ 소득 기준 있음")
     period = (policy.get("apply_period") or "").strip()

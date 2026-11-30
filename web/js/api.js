@@ -81,6 +81,11 @@
     // 정부24 밖의 지원(민간 재단·기업·장학회)이면 정부 지원과 헷갈리지 않게 표시한다
     if (policy.source) card.append(el("span", "badge badge-private", policy.source));
     if (policy.has_income_rule) card.append(el("span", "badge", "소득 기준 있음"));
+    // 이번 모집이 끝난 장학금·청년정책 (해마다 비슷한 때 다시 모집하는 것이 많아서 보여 주되, 끝났다고 알린다)
+    if (policy.closed) {
+      card.append(el("span", "badge badge-closed", "이번 모집은 끝났어요"));
+      card.append(el("p", "muted", "보통 해마다 비슷한 때 모집해요."));
+    }
     const oneLine = realText(policy.one_line);
     if (oneLine) card.append(el("p", "", oneLine));
     // 신청 기간이 정해져 있으면 카드에서 바로 보여 준다 (늘 신청할 수 있는 것, 긴 설명은 상세 화면에서)

@@ -94,6 +94,10 @@
         : "나라에서 하는 지원이 아니라 " + (policy.agency || "민간 단체") +
           "에서 하는 지원이에요. 모집 때와 조건은 기관에 꼭 확인해 주세요."));
     }
+    if (policy.closed) {
+      head.append(el("span", "badge badge-closed", "이번 모집은 끝났어요"));
+      head.append(el("p", "muted", "보통 해마다 비슷한 때 다시 모집해요. 다음 모집 때는 기관 홈페이지에서 확인해 주세요."));
+    }
     if (policy.has_income_rule) {
       head.append(el("span", "badge", "소득 기준 있음"));
       head.append(el("p", "muted", "소득이나 재산에 따라 받을 수 있는지가 달라져요. 복지로 모의계산으로 미리 알아보거나, 주민센터에 물어보세요."));

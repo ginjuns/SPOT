@@ -388,6 +388,7 @@ html[data-size="2"] .row.tiles, html[data-size="3"] .row.tiles { grid-template-c
   font-size: 0.9rem;
   font-weight: 700;
 }
+.badge-closed { margin-right: 6px; }   /* 이번 모집이 끝난 지원 (색은 기본 .badge) */
 .badge-private {
   margin-right: 6px;
   background: var(--private-bg);

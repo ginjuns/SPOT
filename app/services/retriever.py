@@ -97,6 +97,15 @@ def one_line(summary, limit=70):
     return cut + "…"
 
 
+CLOSED_MARKS = ("지난 모집", "이번 모집은 마감")
+
+
+def closed(period):
+    """이번 모집이 끝난 지원인지. 장학금·청년정책은 끝난 모집도 넣고 신청 기간을 "지난 모집 …",
+    "이번 모집은 마감됐어요 …"로 적는다 (해마다 비슷한 때 다시 모집하므로). 화면·메신저에서 끝났다고 알린다."""
+    return (period or "").strip().startswith(CLOSED_MARKS)
+
+
 def to_card(row):
     return {
         "id": row["id"],
@@ -107,6 +116,7 @@ def to_card(row):
         "has_income_rule": row["has_income_rule"],
         "url": row["url"],
         "apply_period": row.get("apply_period"),   # 신청 기간 ("상시신청", "매년 1월" 등)
+        "closed": closed(row.get("apply_period")),  # 이번 모집이 끝났음 (카드·메신저에 표시)
         "collected_at": row["collected_at"],
         # 정부24 밖의 지원이면 "민간 지원", "민간 장학금" 같은 출처 이름 (정부 지원이면 None)
         "source": row.get("source"),
