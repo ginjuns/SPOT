@@ -127,8 +127,11 @@
     const url = safeUrl(policy.url);
     if (url) {
       // 정부24에 없는 지자체 복지는 복지로 화면으로 간다
-      const origin = el("a", "btn btn-primary", policy.source ? "기관 홈페이지 보기"
-        : url.includes("bokjiro.go.kr") ? "원문 보기 (복지로)" : "원문 보기 (정부24)");
+      const origin = el("a", "btn btn-primary", url.startsWith("https://search.naver.com/") ? "인터넷에서 찾아보기"
+        : policy.source ? "기관 홈페이지 보기"
+        : url.includes("bokjiro.go.kr") ? "원문 보기 (복지로)"
+        : url.includes("youthcenter.go.kr") ? "원문 보기 (온통청년)"
+        : url.includes("gov.kr/portal") ? "원문 보기 (정부24)" : "원문 보기");
       origin.href = url;
       origin.target = "_blank";
       origin.rel = "noopener";

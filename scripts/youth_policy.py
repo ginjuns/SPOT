@@ -74,7 +74,40 @@ def base_name(name):
     return re.sub(r"[^가-힣A-Za-z0-9]", "", name)
 
 
-def region(item, resolver):
+def zips(item):
+    return [z for z in (item.get("zipCd") or "").split(",") if z.strip()]
+
+
+def learn_zip_regions(data, resolver):
+    """법정시군구코드 → 이 프로젝트 지역 코드. 기관 이름으로 시·군·구를 찾은 정책 중 코드가 하나뿐인 것에서 배운다.
+
+    이 프로젝트 지역 코드는 직접 붙인 번호라 법정 코드표와 맞출 수 없다. 대신 같은 자료 안에서 짝을 배운다
+    (2026-11-30, 128개 코드). 한 코드가 여러 지역으로 갈리면 쓰지 않는다."""
+    seen = {}
+    for item in data:
+        codes = zips(item)
+        if len(codes) != 1:
+            continue
+        code = region(item, resolver)
+        if code and code != "UNKNOWN" and len(code) == 5:
+            seen.setdefault(codes[0], set()).add(code)
+    return {z: next(iter(c)) for z, c in seen.items() if len(c) == 1}
+
+
+def region_by_zip(item, zip_regions):
+    """법정시군구코드로 찾은 지역. 코드가 다 아는 것이고 한 시·군·구면 그곳, 한 시·도 안이면 그 시·도.
+    코드가 많으면(전국에 다 적힌 정책이 많다) 쓰지 않는다."""
+    codes = zips(item)
+    if not codes or len(codes) > 40 or any(z not in zip_regions for z in codes):
+        return None
+    found = {zip_regions[z] for z in codes}
+    if len(found) == 1:
+        return next(iter(found))
+    sidos = {c[:2] for c in found}
+    return next(iter(sidos)) if len(sidos) == 1 else None
+
+
+def region(item, resolver, zip_regions=None):
     """기관 이름과 정책 이름으로 지역을 정한다. 전국은 None, 지역 기관인데 어디인지 모르면 UNKNOWN.
 
     법정시군구코드(zipCd)는 이 프로젝트 지역 코드와 다르고, 지역 정책에도 전국 코드가 다 들어 있는 경우가 많아서 쓰지 않는다.
@@ -87,7 +120,8 @@ def region(item, resolver):
     if not found:
         if names and all(NATIONAL.search(n.split()[0]) for n in names):
             return None
-        return "UNKNOWN"
+        # 기관 이름이 "청년정책과"처럼 지역 없이 적혀 있으면 법정시군구코드로 찾는다
+        return (region_by_zip(item, zip_regions) if zip_regions else None) or "UNKNOWN"
     code = max(found, key=len)
     if len(code) == 2:   # 시·도 기관이 낸 시·군·구 정책 ("2026년 화순군 … 지원사업", "청년 일자리스테이션 광산")
         title = item.get("plcyNm") or ""
@@ -121,14 +155,14 @@ def category(item):
     return next((c for word, c in LARGE_CATEGORY if word in large), "생활안정")
 
 
-def latest_only(items, resolver):
+def latest_only(items, resolver, zip_regions=None):
     """같은 지역의 같은 정책이 여러 번 올라와 있으면(해마다, 또는 도청·부서가 따로) 가장 최근에 고친 것만 남긴다.
 
     기관 이름으로 묶었더니 같은 정책을 "충청남도"와 "문화정책과", "국토교통부"와 "국토교통부 주택기금과"가
     따로 올린 것이 두 번씩 들어갔다 (2026-11-30, 90묶음). 그래서 이름 + 지역으로 묶는다."""
     latest = {}
     for item in items:
-        key = (base_name(item.get("plcyNm")), region(item, resolver))
+        key = (base_name(item.get("plcyNm")), region(item, resolver, zip_regions))
         if key not in latest or (item.get("lastMdfcnDt") or "") > (latest[key].get("lastMdfcnDt") or ""):
             latest[key] = item
     return list(latest.values())
@@ -159,14 +193,15 @@ def rows(data, resolver, matcher, collected_at, today=None):
     """청년정책 → policy 행. matcher 는 local_welfare.Matcher (정부24·지자체 복지와 겹치는지)."""
     today = today or date.today()
     out = []
-    for item in latest_only(data, resolver):
+    zip_regions = learn_zip_regions(data, resolver)
+    for item in latest_only(data, resolver, zip_regions):
         name = _v(clean_name(item.get("plcyNm")))
         if not name or (item.get("mclsfNm") or "").split(",")[0].strip() in SKIP_MIDDLE:
             continue
         period = apply_period(item, today)
         if period is None:
             continue
-        code = region(item, resolver)
+        code = region(item, resolver, zip_regions)
         if matcher.in_gov24(name, code):
             continue
         ages = age_range(item)

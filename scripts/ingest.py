@@ -205,6 +205,32 @@ class RegionResolver:
             return self.sigungu.get((sido, rest), UNKNOWN)
         return self._from_name(name)
 
+    def guess(self, text):
+        """글 어디에든 지역 이름이 분명히 있으면 그 지역 ("울릉도에 거주", "강서구장학회(서울)", "아산시 청년의 날").
+
+        기관 이름에 지역이 없어서 UNKNOWN 이 된 정책에만 쓴다. 시·도 이름(또는 "서울" 같은 줄임말)이 있으면
+        그 안의 시·군·구까지 찾고, 없으면 전국에 하나뿐인 시·군·구 이름(또는 "아산", "울릉"처럼 끝 글자를 뗀 말이
+        "아산시", "울릉도"로 이어질 때)만 본다. 여러 곳이 걸리면 None (어느 곳인지 모른다).
+        """
+        text = re.sub(r"\s", "", text or "")
+        sidos = {full for full in self.sido if full in text}
+        sidos |= {full for short, full in self.alias.items() if len(short) >= 2 and re.search(short + r"(?![가-힣]{0,1}대학)", text)}
+        def sigungu_in(names):
+            hits = {(s, g) for s, g in names if g in text
+                    or (len(g) >= 3 and re.search(re.escape(g[:-1]) + r"(?=시|군|구|도)", text))}
+            return hits
+        if len(sidos) == 1:
+            sido = next(iter(sidos))
+            hits = sigungu_in([(s, g) for s, g in self.sigungu if s == sido])
+            return self.sigungu[next(iter(hits))] if len(hits) == 1 else self.sido[sido]
+        if sidos:
+            return None
+        # "광주"만 있으면 옛 광주광역시(광주교통공사)인지 경기도 광주시인지 알 수 없다
+        if "광주" in text:
+            return None
+        hits = sigungu_in([self.unique[g] for g in self.unique])
+        return self.sigungu[next(iter(hits))] if len(hits) == 1 else None
+
     def _from_name(self, name):
         name = name.replace(" ", "")
         for prefix in LEGAL_PREFIXES:
@@ -408,6 +434,10 @@ def build_rows(raw):
         if row["region_code"] is None and local_only(row["name"], target):
             row["region_code"] = UNKNOWN
         row.update(map_conditions(conditions.get(sid, {}), (target or "") + (criteria or ""), codes))
+        # 끝 나이가 0세인 정책("아산시 출생축하금", "경기도 산후조리비")은 아기 나이를 적은 것이고 받는 사람은 부모다.
+        # 그대로 두면 부모 나이로 찾을 때 숨겨져서 나이 제한 없음으로 둔다
+        if row["age_max"] is not None and int(row["age_max"]) <= 0:
+            row["age_min"] = row["age_max"] = None
         if row["age_min"] is None and row["age_max"] is None:
             row["age_min"], row["age_max"] = age_from_text(row["name"], target)
         else:
@@ -417,8 +447,81 @@ def build_rows(raw):
     local = build_local_rows(resolver, rows)
     youth = build_youth_rows(resolver, rows + local)
     # 대출 상품은 청년정책·지자체 복지에도 있는 경우가 있다 ("청년전용 보증부 월세대출")
-    return drop_skipped(rows + local + youth + build_private_rows(resolver, rows)
-                        + build_loan_rows(resolver, rows + local + youth))
+    every = (rows + local + youth + build_private_rows(resolver, rows)
+             + build_loan_rows(resolver, rows + local + youth))
+    return fill_missing_urls(drop_duplicates(drop_skipped(guess_unknown_regions(every, resolver))))
+
+
+YEAR_PREFIX = re.compile(r"^\s*(\d{4})\s*년?\s*(도)?\s*")
+
+
+def kind_of(row):
+    """자료 종류: 출처 이름(민간 지원·장학금·대출 상품), 지자체 복지(WLF), 청년정책(YTH), 정부24(GOV)."""
+    if row.get("source"):
+        return row["source"]
+    return row["id"][:3] if row["id"][:3] in ("WLF", "YTH") else "GOV"
+
+
+def drop_duplicates(rows):
+    """같은 자료 안에서 두 번 올라온 정책을 하나만 남긴다 (2026-11-30, 21묶음).
+
+    - 연도만 다른 것("2025년 안성시 시민안전보험"과 "2026년 …")은 가장 새 연도만 (연도가 없는 이름은 지금 것으로 본다)
+    - 정부24·지자체 복지는 이름·지역·기관이 모두 같을 때만 같은 정책으로 본다
+      ("상수도요금 감면"을 양평군과 양평군 수도사업소가 따로 낸 것은 둘 다 둔다)
+    - 청년정책·대출 상품은 기관 이름이 들쭉날쭉해서(도청과 부서) 이름·지역만 본다
+    - 민간 지원·장학금은 "장학사업", "치료비 지원"처럼 이름이 같아도 다른 재단의 지원이라 보지 않는다
+    """
+    keep = {}
+    for i, row in enumerate(rows):
+        kind = kind_of(row)
+        if kind not in ("GOV", "WLF", "YTH", "대출 상품"):
+            keep[("row", i)] = row
+            continue
+        year = YEAR_PREFIX.match(row["name"])
+        name = re.sub(r"[^가-힣A-Za-z0-9]", "", YEAR_PREFIX.sub("", row["name"]))
+        agency = re.sub(r"\s", "", row.get("agency") or "") if kind in ("GOV", "WLF") else ""
+        key = (kind, name, row["region_code"], agency)
+        rank = int(year.group(1)) if year else 9999
+        if key not in keep or rank > keep[key][0]:
+            keep[key] = (rank, row)
+    out = [v[1] if isinstance(v, tuple) else v for v in keep.values()]
+    print(f"  같은 자료 안에서 두 번 올라온 정책 {len(rows) - len(out)}건 뺌")
+    return out
+
+
+SEARCH_URL = "https://search.naver.com/search.naver?query={}"
+
+
+def fill_missing_urls(rows):
+    """원문 주소가 없는 정책(민간 지원·장학금·대출 상품 약 330건)은 기관 이름 + 사업 이름 인터넷 검색 주소를 넣는다.
+    화면과 메신저에서는 "원문 보기" 대신 "인터넷에서 찾아보기"로 보인다 (공식 원문이 아니라는 것이 드러나게)."""
+    from urllib.parse import quote
+
+    filled = 0
+    for row in rows:
+        if not row.get("url"):
+            row["url"] = SEARCH_URL.format(quote(" ".join(t for t in (row.get("agency"), row["name"]) if t)))
+            filled += 1
+    print(f"  원문 주소가 없어 인터넷 검색 주소를 넣은 정책 {filled}건")
+    return rows
+
+
+def guess_unknown_regions(rows, resolver):
+    """지역 불명(UNKNOWN)인 정책은 기관 이름·정책 이름·지원 대상 글 앞부분에서 지역을 한 번 더 찾는다.
+
+    UNKNOWN 은 지역을 골라도, 안 골라도 보이지 않는다 (낱말로 찾을 때만). 2026-11-30 기준 약 460건이
+    숨어 있었다 ("청년정책과"가 낸 "아산시 청년의 날", "울릉도에 거주하는 학생" 장학금)."""
+    found = 0
+    for row in rows:
+        if row["region_code"] != UNKNOWN:
+            continue
+        head = " ".join((row.get("target") or "").split())[:200]
+        code = resolver.guess(" ".join([row.get("agency") or "", row["name"], head]))
+        if code:
+            row["region_code"] = code
+            found += 1
+    print(f"  지역 불명 정책 중 이름·대상 글로 지역을 찾은 것 {found}건")
+    return rows
 
 
 def drop_skipped(rows):

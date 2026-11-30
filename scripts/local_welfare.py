@@ -129,7 +129,8 @@ class Matcher:
             self.by_region.setdefault(row["region_code"], []).append(self.core(row["name"]))
 
     def core(self, name):
-        name = re.sub(r"\([^)]*\)|\[[^\]]*\]|<[^>]*>|「|」", "", name or "")
+        name = re.sub(r"^\s*\d{4}\s*년?\s*", "", name or "")   # "2026년 천사지원금 지급" ↔ "천사지원금 지급"
+        name = re.sub(r"\([^)]*\)|\[[^\]]*\]|<[^>]*>|「|」", "", name)
         name = self.region_words.sub("", name)
         name = re.sub(r"[^가-힣A-Za-z0-9]", "", name)
         return GENERIC.sub("", name)

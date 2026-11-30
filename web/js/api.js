@@ -104,7 +104,8 @@
     actions.append(detail);
     const url = safeUrl(policy.url);
     if (url) {
-      const origin = el("a", "btn", "원문 보기");
+      // 원문 주소가 없어 인터넷 검색 주소를 넣은 정책(민간 지원·장학금 일부)은 이름을 달리한다
+      const origin = el("a", "btn", url.startsWith("https://search.naver.com/") ? "인터넷에서 찾아보기" : "원문 보기");
       origin.href = url;
       origin.target = "_blank";
       origin.rel = "noopener";

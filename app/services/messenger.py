@@ -74,6 +74,7 @@ ASK_AGE_TEXT = "나이대를 골라 주세요."
 ASK_SIDO_TEXT = "사시는 시·도를 골라 주세요."
 ASK_SIGUNGU_TEXT = "{sido}의 어느 시·군·구에 사세요?"
 CONFIRM_TEXT = "자격은 신청하는 곳에서 최종 확인해 주세요."
+SEARCH_URL_PREFIX = "https://search.naver.com/"   # 원문 주소 대신 넣은 인터넷 검색 주소
 DAILY_LIMIT_TEXT = "오늘은 메신저로 받을 수 있는 질문을 다 썼어요. 웹에서는 직접 찾아보실 수 있어요."
 SKIP_LABEL = "잘 모르겠어요 / 건너뛰기"
 # 카드에 신청 기간을 보여 주지 않는 값 (웹 카드와 같은 규칙, web/js/api.js)
@@ -199,6 +200,11 @@ def policy_text(number, policy):
     return "\n".join(lines)
 
 
+def origin_label(url):
+    """원문 주소가 없어 인터넷 검색 주소를 넣은 정책(scripts/ingest.py fill_missing_urls)은 "인터넷에서 찾아보기"."""
+    return "인터넷에서 찾아보기" if (url or "").startswith(SEARCH_URL_PREFIX) else "원문 보기"
+
+
 def _result(response):
     policies = response["policies"][:5]
     replies = [_say(response["text"])]
@@ -206,7 +212,7 @@ def _result(response):
         text = policy_text(i, p)
         if i == len(policies):
             text += "\n\n" + CONFIRM_TEXT
-        buttons = _link_row(("자세히 보기", _web("policy.html", {"id": p["id"]})), ("원문 보기", p.get("url")))
+        buttons = _link_row(("자세히 보기", _web("policy.html", {"id": p["id"]})), (origin_label(p.get("url")), p.get("url")))
         replies.append(_say(text, buttons))
     return replies
 
