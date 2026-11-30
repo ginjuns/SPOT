@@ -98,6 +98,22 @@ def region(item, resolver):
     return code
 
 
+def age_range(item):
+    """지원 나이 (최소, 최대). 0 은 "적지 않음"이다.
+
+    나이 제한 있음(Y)인데 "0~0세"로 적힌 정책이 1,040건, "18~0세"가 9건이다. 그대로 저장하면 어떤 나이로
+    찾아도 숨겨져서(2026-11-30, 704건) 0 은 제한 없음으로 본다. 70세를 넘는 끝 나이도 제한 없음으로 본다."""
+    if item.get("sprtTrgtAgeLmtYn") != "Y":
+        return None, None
+    low, high = (int(v) if (v or "").isdigit() else 0 for v in (item.get("sprtTrgtMinAge"), item.get("sprtTrgtMaxAge")))
+    low = low if 0 < low <= 100 else None
+    # "34~99세"처럼 끝을 크게 적은 것은 끝 제한이 없다는 뜻이다 (인천 청년 정책 여러 건)
+    high = high if 0 < high <= 70 else None
+    if low is not None and high is not None and high < low:
+        return None, None
+    return low, high
+
+
 def category(item):
     large, middle = item.get("lclsfNm") or "", (item.get("mclsfNm") or "").split(",")[0].strip()
     if middle in MIDDLE_CATEGORY:
@@ -150,10 +166,9 @@ def rows(data, resolver, matcher, collected_at, today=None):
         code = region(item, resolver)
         if matcher.in_gov24(name, code):
             continue
-        ages = (int(item["sprtTrgtMinAge"]), int(item["sprtTrgtMaxAge"])) \
-            if item.get("sprtTrgtAgeLmtYn") == "Y" and (item.get("sprtTrgtMinAge") or "").isdigit() \
-            and (item.get("sprtTrgtMaxAge") or "").isdigit() else (None, None)
-        age_text = f"나이: 만 {ages[0]}~{ages[1]}세" if ages[0] is not None else None
+        ages = age_range(item)
+        age_text = ("나이: 만 " + (f"{ages[0]}세" if ages[0] is not None else "") + "~"
+                    + (f"{ages[1]}세" if ages[1] is not None else "")) if ages != (None, None) else None
         income = None
         if item.get("earnCndSeCd") == "0043002":
             income = f"소득: 연 {item.get('earnMinAmt')}~{item.get('earnMaxAmt')}만 원"
@@ -176,7 +191,8 @@ def rows(data, resolver, matcher, collected_at, today=None):
         )
         row["age_min"], row["age_max"] = ages
         # 꼬리표: 나이 범위로 무리를 정한다 (청년 정책이라 기본은 청년). 일상 표현은 정책 낱말
-        low, high = ages if ages[0] is not None else (19, 34)
+        low = ages[0] if ages[0] is not None else (19 if ages[1] is None else 15)
+        high = ages[1] if ages[1] is not None else (34 if ages[0] is None else 39)
         groups = [g for g, (a, b) in (("child", (0, 18)), ("youth", (19, 34)), ("middle", (35, 64)))
                   if low <= b - 2 and high >= a + 2] or ["youth"]
         row["_rule_tags"] = (groups, [], " ".join(dict.fromkeys(

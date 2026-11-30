@@ -36,7 +36,7 @@ def test_row():
     r = resolver()
     assert row["id"] == "YTH20261126005400214896" and row["source"] is None
     assert row["region_code"] == r.sigungu[("전남광주통합특별시", "화순군")]   # 시·도 기관이 낸 화순군 정책
-    assert (row["age_min"], row["age_max"]) == (18, 50) and "나이: 만 18~50세" in row["target"]
+    assert (row["age_min"], row["age_max"]) == (18, 50) and "나이: 만 18세~50세" in row["target"]
     assert row["apply_period"] == "상시신청" and row["url"] == "https://www.hwasun.go.kr/youth"
     assert row["category"] == "주거·자립" and row["_rule_tags"][0] == ["youth", "middle"]
 
@@ -65,3 +65,11 @@ def test_period_and_region():
     assert national["region_code"] is None
     [unknown] = make(item(sprvsnInstCdNm="청년정책과", operInstCdNm="", rgtrInstCdNm="청년정책과", plcyNm="청년 면접수당"))
     assert unknown["region_code"] == "UNKNOWN"
+
+
+def test_zero_age_means_no_limit():
+    # "0~0세"로 적힌 정책이 1,040건이다. 그대로 두면 어떤 나이로 찾아도 숨겨진다
+    [row] = make(item(sprtTrgtMinAge="0", sprtTrgtMaxAge="0"))
+    assert (row["age_min"], row["age_max"]) == (None, None) and "나이" not in row["target"]
+    [row] = make(item(sprtTrgtMinAge="19", sprtTrgtMaxAge="0"))
+    assert (row["age_min"], row["age_max"]) == (19, None) and "나이: 만 19세~" in row["target"]

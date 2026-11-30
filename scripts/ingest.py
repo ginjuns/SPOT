@@ -415,8 +415,24 @@ def build_rows(raw):
         if row["name"]:
             rows.append(row)
     local = build_local_rows(resolver, rows)
-    return (rows + local + build_youth_rows(resolver, rows + local) + build_private_rows(resolver, rows)
-            + build_loan_rows(resolver, rows))
+    return drop_skipped(rows + local + build_youth_rows(resolver, rows + local) + build_private_rows(resolver, rows)
+                        + build_loan_rows(resolver, rows))
+
+
+def drop_skipped(rows):
+    """사람이 신청·이용하는 지원이 아니라고 표시한 정책(data/policy_skip.tsv)을 뺀다.
+
+    청년정책에는 "공공기관 채용비위 근절 추진" 같은 정부 계획 과제가 섞여 있는데 칸으로는 가를 수 없어서,
+    꼬리표를 만들 때 글을 읽고 표시했다 (2026-11-30). 칸: 정책ID, 빼는 이유.
+    """
+    path = config.DATA_DIR / "policy_skip.tsv"
+    if not path.exists():
+        return rows
+    skip = {line.split("\t")[0] for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")}
+    kept = [r for r in rows if r["id"] not in skip]
+    print(f"  지원이 아니라고 표시한 정책 {len(rows) - len(kept)}건 뺌 (data/policy_skip.tsv)")
+    return kept
 
 
 def build_youth_rows(resolver, public_rows):
