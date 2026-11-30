@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app import config  # noqa: E402
-from scripts import loan_products, local_welfare, private_data  # noqa: E402
+from scripts import loan_products, local_welfare, private_data, youth_policy  # noqa: E402
 
 BASE_URL = "https://api.odcloud.kr/api/gov24/v3/"
 OPERATIONS = ["serviceList", "serviceDetail", "supportConditions"]
@@ -109,10 +109,17 @@ def fetch_and_save():
         (RAW_DIR / LOAN_FILE).write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
     except Exception as e:
         print(f"  대출 상품 받기 실패 ({type(e).__name__}). 지난번 파일이 있으면 그대로 씁니다.")
+    if config.YOUTHCENTER_API_KEY:   # 온통청년 청년정책 (키가 따로 있다)
+        try:
+            saved = youth_policy.fetch(config.YOUTHCENTER_API_KEY)
+            (RAW_DIR / YOUTH_FILE).write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+        except Exception as e:
+            print(f"  청년정책 받기 실패 ({type(e).__name__}). 지난번 파일이 있으면 그대로 씁니다.")
 
 
 LOCAL_WELFARE_FILE = "local_welfare.json"
 LOAN_FILE = "loan_products.json"
+YOUTH_FILE = "youth_policy.json"
 
 
 def load_resolver():
@@ -407,7 +414,22 @@ def build_rows(raw):
             row["age_min"], row["age_max"] = widen_for_other_groups(row["age_min"], row["age_max"], target)
         if row["name"]:
             rows.append(row)
-    return rows + build_local_rows(resolver, rows) + build_private_rows(resolver, rows) + build_loan_rows(resolver, rows)
+    local = build_local_rows(resolver, rows)
+    return (rows + local + build_youth_rows(resolver, rows + local) + build_private_rows(resolver, rows)
+            + build_loan_rows(resolver, rows))
+
+
+def build_youth_rows(resolver, public_rows):
+    """온통청년 청년정책 (data/raw/youth_policy.json, scripts/youth_policy.py). 정부24·지자체 복지와 겹치는 것은 뺀다."""
+    path = RAW_DIR / YOUTH_FILE
+    if not path.exists():
+        print(f"  {path.name} 가 없어서 청년정책은 넣지 않습니다. .env 에 YOUTHCENTER_API_KEY 를 넣고 --from-raw 없이 실행하면 받아요.")
+        return []
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    matcher = local_welfare.Matcher(resolver, public_rows)
+    got = youth_policy.rows(saved["data"], resolver, matcher, saved["fetched_at"])
+    print(f"  청년정책: {len(saved['data'])}건 중 {len(got)}건 넣음 (지난해 판, 참여 사업, 오래 전 끝난 모집, 정부24와 겹치는 것은 뺌)")
+    return got
 
 
 def build_loan_rows(resolver, gov_rows):
@@ -464,7 +486,8 @@ def print_stats(rows):
             return UNKNOWN
         return "시·도" if len(code) == 2 else "시·군·구"
 
-    print("출처:", dict(Counter(r.get("source") or ("지자체복지" if r["id"].startswith("WLF") else "정부24") for r in rows)))
+    print("출처:", dict(Counter(r.get("source") or ("지자체복지" if r["id"].startswith("WLF") else "청년정책"
+                                                 if r["id"].startswith("YTH") else "정부24") for r in rows)))
     print("지역 구분:", dict(Counter(scope(r["region_code"]) for r in rows)))
     unknown = Counter(r["agency"] for r in rows if r["region_code"] == UNKNOWN)
     if unknown:

@@ -11,6 +11,7 @@ WEB_DIR = BASE_DIR / "web"
 DATA_DIR = BASE_DIR / "data"
 
 DATA_GO_KR_API_KEY = os.getenv("DATA_GO_KR_API_KEY", "")
+YOUTHCENTER_API_KEY = os.getenv("YOUTHCENTER_API_KEY", "")   # 온통청년 청년정책 (수집 스크립트용)
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
