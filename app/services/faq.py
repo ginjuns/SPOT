@@ -222,11 +222,19 @@ def policies(topic, conditions, message=""):
     )
     names, name_params = name_filter(topic["names"])
     params.update(name_params)
+    # 이름 낱말 말고 요약 앞머리로도 고른다 ("고등학생 장학금 · 100만원": 이름이 "장학생"뿐인 장학금)
+    for i, text in enumerate(topic.get("summaries", [])):
+        params[f"sum{i}"] = text + "%"
+        names += f" OR summary ILIKE %(sum{i})s"
+    for i, text in enumerate(topic.get("not_summaries", [])):   # 대학생 장학금 주제에 고등학생 장학금이 섞이지 않게
+        params[f"nsum{i}"] = text + "%"
+        names = f"({names}) AND summary NOT ILIKE %(nsum{i})s"
     params["v"] = embed_query(expand(topic["search_text"]))
     params["max_distance"] = config.MAX_DISTANCE
     context = " ".join([message or "", topic["title"], topic["search_text"], " ".join(topic["keys"])])
     special = special_rank(params, context)
-    order = f"{special}, {name_order(params, len(topic['names']))}"
+    # 이번 모집이 끝난 지원(장학금·청년정책의 "지난 모집")은 지금 신청할 수 있는 지원 뒤로
+    order = f"{special}, {retriever.CLOSED_SQL}, {name_order(params, len(topic['names']))}"
     no_loan = ""
     if topic.get("id") not in LOAN_TOPICS and not any(w in (message or "") for w in LOAN_WORDS):
         no_loan = " AND source IS DISTINCT FROM '대출 상품'"

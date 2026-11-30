@@ -152,7 +152,7 @@ def test_search_by_keyword(monkeypatch):
     # 이름이 낱말과 똑같은 정책 → 이름에 낱말이 있는 정책 → 전국 정책 순서로 보여 준다
     assert ("ORDER BY CASE WHEN name = %(kw_all)s THEN 0 "
             "WHEN name ILIKE %(kw0)s AND name ILIKE %(kw1)s THEN 1 ELSE 2 END, "
-            "CASE WHEN region_code IS NULL THEN 0 ELSE 1 END, views DESC, name") in list_sql
+            + retriever.CLOSED_SQL + ", CASE WHEN region_code IS NULL THEN 0 ELSE 1 END, views DESC, name") in list_sql
     assert seen[1][1]["kw_all"] == "기초연금 신청"
 
 

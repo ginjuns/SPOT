@@ -98,6 +98,9 @@ def one_line(summary, limit=70):
 
 
 CLOSED_MARKS = ("지난 모집", "이번 모집은 마감")
+# 정렬용: 이번 모집이 끝난 지원이면 1 (지금 신청할 수 있는 지원을 앞에 둔다)
+CLOSED_SQL = ("(CASE WHEN apply_period LIKE '지난 모집%%' OR apply_period LIKE '이번 모집은 마감%%' "
+              "THEN 1 ELSE 0 END)")
 
 
 def closed(period):
@@ -164,7 +167,9 @@ def search_semantic(search_text, age_group=None, gender=None, region_code=None, 
         return [r for r in drop_far(rows, max_distance) if keep is None or keep(r)]
 
     gov = fetch(" AND source IS NULL", limit + EXTRA_FETCH)
-    private = fetch(" AND source IS NOT NULL", PRIVATE_SLOTS + EXTRA_FETCH)[:PRIVATE_SLOTS]
+    # 민간 자리는 지금 신청할 수 있는 것부터 채운다 (끝난 장학금 둘이 자리를 다 차지하지 않게)
+    private = sorted(fetch(" AND source IS NOT NULL", PRIVATE_SLOTS + EXTRA_FETCH),
+                     key=lambda r: closed(r.get("apply_period")))[:PRIVATE_SLOTS]
     rows = sorted(gov + private, key=lambda r: (r["distance"], r["id"]))[:limit]
     if not region_code:
         return rows
@@ -231,6 +236,7 @@ def search_by_conditions(age_group=None, gender=None, region_code=None, househol
         where += " AND for_person"
     if terms:
         params["kw_all"] = " ".join(terms)
+    order += CLOSED_SQL + ", "   # 이번 모집이 끝난 지원은 뒤로
     # 사는 곳을 골랐으면 가까운 지역 정책부터, 고르지 않았으면 전국 정책부터
     if region_code:
         order += "CASE WHEN region_code IS NULL THEN 2 WHEN length(region_code) = 2 THEN 1 ELSE 0 END, "
