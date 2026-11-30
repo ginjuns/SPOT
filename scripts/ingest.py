@@ -415,8 +415,10 @@ def build_rows(raw):
         if row["name"]:
             rows.append(row)
     local = build_local_rows(resolver, rows)
-    return drop_skipped(rows + local + build_youth_rows(resolver, rows + local) + build_private_rows(resolver, rows)
-                        + build_loan_rows(resolver, rows))
+    youth = build_youth_rows(resolver, rows + local)
+    # 대출 상품은 청년정책·지자체 복지에도 있는 경우가 있다 ("청년전용 보증부 월세대출")
+    return drop_skipped(rows + local + youth + build_private_rows(resolver, rows)
+                        + build_loan_rows(resolver, rows + local + youth))
 
 
 def drop_skipped(rows):
@@ -486,6 +488,9 @@ def build_private_rows(resolver, gov_rows):
         collected_at = date.fromtimestamp(path.stat().st_mtime).isoformat()
         if name == "private_welfare":
             got = private_data.welfare_rows(records, resolver, collected_at)
+            # 민간 복지 자료에 정부 사업("국가근로장학금", "녹색장학사업")이 섞여 있다. 정부24에 같은 이름이 있으면 뺀다
+            gov = {private_data.normal_name(r["name"]) for r in gov_rows}
+            got = [r for r in got if private_data.normal_name(r["name"]) not in gov]
         else:
             got = private_data.scholarship_rows(records, resolver, collected_at, [r["name"] for r in gov_rows],
                                                 high=name == "scholarship_high")

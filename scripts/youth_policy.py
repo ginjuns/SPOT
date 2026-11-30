@@ -121,11 +121,14 @@ def category(item):
     return next((c for word, c in LARGE_CATEGORY if word in large), "생활안정")
 
 
-def latest_only(items):
-    """같은 기관의 같은 정책이 해마다 따로 올라와 있으면 가장 최근에 고친 것만 남긴다."""
+def latest_only(items, resolver):
+    """같은 지역의 같은 정책이 여러 번 올라와 있으면(해마다, 또는 도청·부서가 따로) 가장 최근에 고친 것만 남긴다.
+
+    기관 이름으로 묶었더니 같은 정책을 "충청남도"와 "문화정책과", "국토교통부"와 "국토교통부 주택기금과"가
+    따로 올린 것이 두 번씩 들어갔다 (2026-11-30, 90묶음). 그래서 이름 + 지역으로 묶는다."""
     latest = {}
     for item in items:
-        key = (base_name(item.get("plcyNm")), _v(item.get("sprvsnInstCdNm")) or _v(item.get("rgtrInstCdNm")))
+        key = (base_name(item.get("plcyNm")), region(item, resolver))
         if key not in latest or (item.get("lastMdfcnDt") or "") > (latest[key].get("lastMdfcnDt") or ""):
             latest[key] = item
     return list(latest.values())
@@ -156,7 +159,7 @@ def rows(data, resolver, matcher, collected_at, today=None):
     """청년정책 → policy 행. matcher 는 local_welfare.Matcher (정부24·지자체 복지와 겹치는지)."""
     today = today or date.today()
     out = []
-    for item in latest_only(data):
+    for item in latest_only(data, resolver):
         name = _v(clean_name(item.get("plcyNm")))
         if not name or (item.get("mclsfNm") or "").split(",")[0].strip() in SKIP_MIDDLE:
             continue
