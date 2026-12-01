@@ -203,6 +203,13 @@ def search_by_conditions(age_group=None, gender=None, region_code=None, househol
     terms = keyword_terms(keyword)
     related = list(related or []) if terms else []
     where, params = build_filter(age_group, gender, region_code, household, all_regions=bool(terms))
+    if age_group:
+        # 나이 코드가 없는 정책(지자체 복지·청년정책은 대부분 없다)은 꼬리표의 나이 무리로도 거른다.
+        # 채팅(tags.fits)과 같은 기준이다. 75세 이상으로 고르면 "강남구 미취업 청년 어학" 같은 청년 정책이
+        # 맨 앞에 나왔다 (2026-12-01). 꼬리표가 없거나 누구나(all)인 정책은 그대로 둔다.
+        from app.services import tags
+        where += " AND (tag_ages IS NULL OR 'all' = ANY(tag_ages) OR tag_ages && %(tag_groups)s::text[])"
+        params["tag_groups"] = sorted(tags.USER_GROUPS[age_group])
     if category:
         where += " AND category = %(category)s"
         params["category"] = category

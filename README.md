@@ -10,6 +10,7 @@
 앞의 세 가지는 AI를 쓰지 않아서 AI 무료 한도와 상관없이 항상 동작하고, 결과 화면에서 서로 겹쳐 좁힐 수 있습니다.
 
 자세한 요구사항과 구조는 [PROJECT_SPEC.md](PROJECT_SPEC.md)에 있습니다.
+발표용 설명 자료(PRD, 만든 이유, AI와 함께 만든 과정, 서비스 선택 이유, 평가 결과)는 [docs/presentation/](docs/presentation/)에 있습니다.
 
 ## 현재 진행 상황
 
